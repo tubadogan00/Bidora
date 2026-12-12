@@ -1,0 +1,14 @@
+.venv/
+.pgdemo/
+.demo-password
+.env
+__pycache__/
+node_modules/
+dist/
+.vs/
+bin/
+obj/
+*.user
+demo-postgres.log
+.app-password
+*.dump

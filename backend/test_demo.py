@@ -1,0 +1,58 @@
+import os
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+from fastapi.testclient import TestClient
+import psycopg
+from psycopg.conninfo import make_conninfo
+from backend.main import app, connect, close_due
+from backend.migrate import migrate
+
+name = "test_" + uuid4().hex
+owner = os.environ["DATABASE_URL"]
+url = make_conninfo(owner,dbname=name)
+with psycopg.connect(owner,autocommit=True) as admin:
+    admin.execute(f"create database {name}")
+    try:
+        os.environ["DATABASE_URL"] = migrate(url)
+        migrate(url)
+        with connect() as db:
+            assert not db.execute("select has_table_privilege('bids','INSERT') as ok").fetchone()["ok"]
+        with psycopg.connect(url) as db:
+            db.execute("set role bidora_report")
+            assert not db.execute("select has_table_privilege('users','SELECT')").fetchone()[0]
+            assert db.execute("select count(*) from vw_active_auctions").fetchone()[0]==3
+        with TestClient(app) as client:
+            def post(path,body,cookie=""):
+                return client.post("/api/"+path,json=body,headers={"cookie":"session="+cookie})
+            path = "auctions/1/bids"
+            assert post(path,{"amount":5250}).status_code == 401
+            tokens=[]
+            for person in ["Deniz","Ayse","Ece"]:
+                body=dict(name=person,email=person+"@test.local",password="test-pass")
+                assert post("account/register",body).status_code==200
+                tokens.append(post("account/login",body).cookies["session"])
+            assert post("auctions",dict(title="Yeni ürün",category=1,price=100,step=10,minutes=1),tokens[2]).status_code==200
+            assert post("auctions/4/bids",{"amount":110},tokens[2]).status_code==409
+            assert post(path,{"amount":5250,"buyer":1},tokens[0]).status_code==422
+            with client.websocket_connect("/live") as a,client.websocket_connect("/live") as b:
+                assert a.receive_json()==b.receive_json()
+                with ThreadPoolExecutor(2) as pool:
+                    assert sorted(pool.map(lambda t:post(path,{"amount":5250},t).status_code,tokens[:2]))==[200,409]
+                rows=a.receive_json()
+                assert rows==b.receive_json()
+                assert "***" in next(x for x in rows if x["id"]==1)["history"][0]["bidder"]
+            with psycopg.connect(url) as db:
+                db.execute("""update auctions set starts_at=now()-interval '1 hour',
+                    ends_at=now()-interval '1 minute' where id in (1,4)""")
+            close_due()
+            close_due()
+            assert post(path,{"amount":5500},tokens[1]).status_code==409
+            sales=client.get("/api/reports").json()["sales"]
+            assert len(sales)==1 and sales[0]["commission"]==262.5
+            assert client.get("/api/me").status_code==200
+            assert client.put("/api/favorites/1?enabled=true").status_code==200
+            assert client.get("/api/me").json()["favorites"]==[1]
+            assert client.post("/api/logout").status_code==200
+            print("PASS: roles, auth, listings, concurrency, sockets, masking, orders, commission, favorites")
+    finally:
+        admin.execute(f"drop database {name}")
