@@ -20,9 +20,17 @@ def migrate(url):
             db.execute((base / "database/demo.sql").read_text("utf-8-sig"))
         if not db.execute("select to_regclass('public.orders')").fetchone()[0]:
             db.execute((base / "database/upgrade.sql").read_text("utf-8-sig"))
+        if not db.execute("select to_regclass('public.submissions')").fetchone()[0]:
+            db.execute((base / "database/admin.sql").read_text("utf-8-sig"))
+        if not db.execute("select to_regclass('public.wallets')").fetchone()[0]:
+            db.execute((base / "database/market.sql").read_text("utf-8-sig"))
     return make_conninfo(url,user="bidora_app",password=password)
 
 
 if __name__ == "__main__":
     with psycopg.connect(migrate(os.environ["DATABASE_URL"])) as db:
         db.execute("select * from vw_active_auctions limit 1")
+    with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+        db.execute((base / "database/collection.sql").read_text("utf-8-sig"))
+
+

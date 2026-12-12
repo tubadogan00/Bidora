@@ -1,0 +1,72 @@
+body:has(.overlay){overflow:hidden}
+header .actions{flex-wrap:wrap;gap:3px}
+header .actions .plain{padding:10px 8px}
+header .actions .theme{font-size:23px}
+header .line:has(.actions .adminLink),header .line:has([aria-label="Bildirimler"]){height:auto;min-height:82px;gap:12px;flex-wrap:wrap;padding-block:12px}
+header .search{min-width:155px}
+.art:has(.photo),.art:has(.cover){cursor:pointer}
+.cover{position:absolute;width:100%;height:100%;object-fit:cover}
+article button.titleLink,article button.titleLink:hover{background:none;color:inherit;padding:0;font-size:inherit;letter-spacing:inherit;white-space:normal;text-align:left;font-weight:700}
+article button.titleLink:hover{color:var(--purple)}
+.extra{margin:0 0 18px;padding:0;border:0}
+.extra summary{justify-content:start}
+.extra .row{padding-top:12px;flex-wrap:wrap}
+.extra input{width:180px}
+.market.overlay{z-index:20;align-items:center}
+.sheet{width:min(960px,95vw);max-height:92dvh;overflow:auto;background:#f7f8fc;border-radius:21px;box-shadow:0 18px 100px #14133340;overscroll-behavior:contain}
+.sheetHead{position:sticky;top:0;padding:12px 24px;background:white;border-bottom:1px solid var(--border);z-index:2;font-size:20px}
+.sheet fieldset{min-width:0;border:none;margin:0;padding:20px}
+.detail,.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.detail>*{min-width:0}
+textarea{width:100%;resize:vertical;min-height:80px;font:inherit;color:inherit;border:1px solid var(--border);background:white;padding:12px;border-radius:10px}
+.thumbs,.tabsMarket,.compact{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-block:12px}
+.tabsMarket{margin:0 0 16px;gap:3px}
+.tabsMarket button{padding:10px}
+.thumbs img{width:62px;height:54px;object-fit:cover;border-radius:7px}
+.thumbs button{padding:2px}
+.sheet .largeImage{width:100%;padding:0;position:relative;overflow:hidden;background:#222039}
+.largeImage img{width:100%;height:300px;object-fit:contain}
+.largeImage svg,.zoom svg{position:absolute;right:12px;bottom:12px;background:#1119;border-radius:8px;padding:4px;width:32px;height:32px}
+.sheet .zoom{position:fixed;inset:0;background:#090916ed;z-index:5;border-radius:0}
+.zoom img{max-width:100%;max-height:94dvh;object-fit:contain}
+.sheet .box,.admin .box{background:white;color:var(--ink);border:1px solid var(--border);border-radius:14px;padding:16px;margin:12px 0;width:100%;white-space:normal;overflow-wrap:anywhere}
+.sheet .line,.sheet .row{flex-wrap:wrap}
+.sheet p{line-height:1.55;overflow-wrap:anywhere}
+.sheet .plain{white-space:normal;text-align:left}
+.pre{white-space:pre-wrap}
+.compact input,.compact select{min-width:0;max-width:100%;flex:1 1 160px}
+.compact label{display:grid;gap:6px;flex:1 1 100%;min-width:0}
+.balance{padding:26px;border-radius:16px;background:linear-gradient(125deg,#201647,#6833d8);color:white;line-height:1.9}
+.avatar{height:55px;width:55px;border-radius:50%;object-fit:cover}
+.graph{max-width:520px}
+.graph svg,.wide{width:100%}
+main .toast{z-index:30}
+.night{--ink:#f1edff;--muted:#bfbed5;--border:#414259;--purple:#8758eb;color-scheme:dark}
+.night body,.night .sheet{background:#101023}
+.night :is(header,article,.sheetHead,.sheet .box,.modal,input,textarea,select,.filters button,.order,.report,.submission,.search,.admin section,.admin th){background:#202039;color:#f2efff}
+.night .filters button[aria-pressed=true]{background:#6838dc}
+.night .plain,.night .adminLink,.night nav button{color:#cdc0ff}
+.night .plain:hover,.night nav button[aria-pressed=true]{background:#343154;color:white}
+.night small{background:#39325b;color:#dfd7ff}
+@media(max-width:740px){
+.detail{grid-template-columns:1fr}
+.sheet fieldset{padding:12px}
+.sheetHead{padding:8px 14px}
+.sheet .largeImage img{height:235px}
+header .actions{justify-content:center}
+.extra input{width:45%}
+}
+@media(max-width:460px){
+header .line{justify-content:center}
+header .actions .plain{padding:7px}
+header .actions .theme{font-size:19px}
+.pair{gap:6px}
+.modal label{min-width:0}
+.modal input{max-width:100%}
+}
+.sheet .zoom .photo{width:min(90vw,125dvh)}
+.sheet .art{overflow:hidden}
+.sheet article{overflow:visible}
+.sheet .art{border-radius:18px 18px 0 0}
+.sheet .graph{margin-bottom:12px}
+@media(max-width:470px){.sheet .row button,.sheet .line button,.sheet .compact button{white-space:normal}.sheet .line strong{font-size:21px}}

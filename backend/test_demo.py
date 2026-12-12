@@ -32,6 +32,31 @@ with psycopg.connect(owner,autocommit=True) as admin:
                 assert post("account/register",body).status_code==200
                 tokens.append(post("account/login",body).cookies["session"])
             assert post("auctions",dict(title="Yeni ürün",category=1,price=100,step=10,minutes=1),tokens[2]).status_code==200
+            assert post("admin/approve",{"target":1},tokens[2]).status_code==403
+            assert post("auctions/4/bids",{"amount":110},tokens[0]).status_code==404
+            with psycopg.connect(url) as db:
+                db.execute("update users set is_admin=true where email='deniz@test.local'")
+            def manage(op,target=0,detail=""):
+                return post("admin/"+op,dict(target=target,detail=detail),tokens[0]).status_code
+            assert manage("approve",1)==200
+            assert manage("approve",1)==409
+            assert post("auctions",dict(title="Ret testi",category=2,price=10,step=1,minutes=2),tokens[2]).status_code==200
+            assert manage("reject",2)==409
+            assert manage("reject",2,"Açıklama eksik")==200
+            assert client.get("/api/me").json()["submissions"][0]["reason"]=="Açıklama eksik"
+            assert manage("add",0,"Sanat")==200
+            assert manage("rename",4,"Antika")==200
+            assert manage("block",4)==409
+            assert manage("block",6)==200
+            assert client.get("/api/me").status_code==401
+            assert post("account/login",body).status_code==403
+            assert manage("unblock",6)==200
+            tokens[2]=post("account/login",body).cookies["session"]
+            assert client.get("/api/admin").status_code==403
+            dashboard=client.get("/api/admin",headers={"cookie":"session="+tokens[0]}).json()
+            assert len(dashboard["logs"])==6 and not dashboard["pending"]
+            assert dashboard["categories"][-1]["name"]=="Antika"
+            print("PASS: admin permissions, moderation, categories, blocking, audit triggers")
             assert post("auctions/4/bids",{"amount":110},tokens[2]).status_code==409
             assert post(path,{"amount":5250,"buyer":1},tokens[0]).status_code==422
             with client.websocket_connect("/live") as a,client.websocket_connect("/live") as b:
@@ -52,7 +77,13 @@ with psycopg.connect(owner,autocommit=True) as admin:
             assert client.get("/api/me").status_code==200
             assert client.put("/api/favorites/1?enabled=true").status_code==200
             assert client.get("/api/me").json()["favorites"]==[1]
+
+            from backend.test_market import verify
+            verify(client,tokens,url,post)
             assert client.post("/api/logout").status_code==200
             print("PASS: roles, auth, listings, concurrency, sockets, masking, orders, commission, favorites")
     finally:
         admin.execute(f"drop database {name}")
+
+
+

@@ -1,3 +1,4 @@
+from . import market
 import asyncio
 import hashlib
 import hmac
@@ -22,6 +23,7 @@ def connect():
 
 def close_due():
     with connect() as db:
+        market.reminders(db)
         for row in db.execute("""select id from auctions where closed_at is null
                and ends_at<=now() order by ends_at,id limit 100""").fetchall():
             db.execute("call sp_close_auction(%s)", (row["id"],))
@@ -76,8 +78,8 @@ def token_hash(token):
 
 
 def current(db, request):
-    row = db.execute("""select u.id,u.name from sessions s join users u on u.id=s.user_id
-        where token_hash=%s and expires_at>now()""",
+    row = db.execute("""select u.id,u.name,u.is_admin from sessions s join users u on u.id=s.user_id
+        where token_hash=%s and expires_at>now() and not u.blocked""",
         (token_hash(request.cookies.get("session","")),)).fetchone()
     if not row:
         raise HTTPException(401,"Önce giriş yapın.")
@@ -94,10 +96,12 @@ def account(action: str, data: Credentials, response: Response):
                 values(%s,%s,%s) returning id""",
                 (data.name.strip(),email,salt+":"+digest(data.password,salt))).fetchone()["id"]
         elif action == "login":
-            row = db.execute("select id,password_hash from users where email=%s",(email,)).fetchone()
+            row = db.execute("select id,password_hash,blocked from users where email=%s",(email,)).fetchone()
             salt, expected = row["password_hash"].split(":") if row else ("missing","")
             if not hmac.compare_digest(digest(data.password,salt),expected):
                 raise HTTPException(401,"E-posta veya parola hatalı.")
+            if row["blocked"]:
+                raise HTTPException(403,"Hesabınız engellendi.")
             uid = row["id"]
         else:
             raise HTTPException(404)
@@ -122,6 +126,8 @@ def me(request: Request):
     with connect() as db:
         user = current(db,request)
         uid = (user["id"],)
+        user["submissions"] = db.execute("""select id,title,status,reason from submissions
+            where seller_id=%s and status<>'approved' order by id desc""",uid).fetchall()
         user["favorites"] = [r["product_id"] for r in db.execute(
             "select product_id from favorites where user_id=%s",uid)]
         user["own"] = [r["id"] for r in db.execute("""select a.id from auctions a
@@ -129,6 +135,7 @@ def me(request: Request):
         user["won"] = [r["auction_id"] for r in db.execute("""select auction_id from orders o
             join bids b on b.id=o.winning_bid_id where bidder_id=%s""",uid)]
         user["stats"] = db.execute("select sales,net from vw_seller_statistics where seller_id=%s",uid).fetchone()
+        market.personal(db,user)
         return user
 
 
@@ -141,6 +148,7 @@ def favorite(product: int, enabled: bool, request: Request):
 
 
 class Listing(BaseModel):
+    details: market.Details = Field(default_factory=market.Details)
     title: str = Field(min_length=3,max_length=90)
     category: int = Field(gt=0,lt=2147483647)
     price: int = Field(gt=0,lt=10**9)
@@ -151,11 +159,14 @@ class Listing(BaseModel):
 @app.post("/api/auctions")
 def create(data: Listing,request: Request):
     with connect() as db:
-        db.execute("call sp_create_auction(%s,%s,%s,%s,%s,%s)",(current(db,request)["id"],
-            data.title,data.category,data.price,data.step,data.minutes))
+        uid=current(db,request)["id"]
+        db.execute("insert into submissions(seller_id,title,category_id,price,step,minutes,details) values(%s,%s,%s,%s,%s,%s,%s)",(uid,
+            data.title,data.category,data.price,data.step,data.minutes,market.listing_details(db,uid,data)))
 
 
 class Bid(BaseModel):
+    cap: int | None = Field(default=None,gt=0,le=10**9)
+    instant: bool = False
     model_config = ConfigDict(extra="forbid")
     amount: int = Field(gt=0,le=10**9)
 
@@ -163,7 +174,7 @@ class Bid(BaseModel):
 @app.post("/api/auctions/{lot}/bids")
 def place(lot: int,bid: Bid,request: Request):
     with connect() as db:
-        db.execute("call sp_place_bid(%s,%s,%s)",(lot,current(db,request)["id"],bid.amount))
+        db.execute("call sp_offer(%s,%s,%s,%s,%s)",(lot,current(db,request)["id"],bid.amount,bid.cap,bid.instant))
     return {"accepted":True}
 
 
@@ -178,7 +189,7 @@ def reports():
 @app.get("/api/auctions")
 def catalog():
     with connect() as db:
-        return db.execute("select * from vw_catalog order by closed,ends_at,id").fetchall()
+        return db.execute("select * from vw_market order by closed,ends_at,id").fetchall()
 
 
 @app.websocket("/live")
@@ -200,4 +211,63 @@ async def live(ws: WebSocket):
         return
 
 
+def require_admin(db, request):
+    actor = current(db, request)
+    if not actor["is_admin"]:
+        raise HTTPException(403, "Bu alan yalnızca yöneticilere açık.")
+    return actor
+
+
+@app.get("/admin")
+def admin_page():
+    from fastapi.responses import FileResponse
+    return FileResponse(root / "frontend/dist/index.html")
+
+
+@app.get("/api/admin")
+def dashboard(request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    with connect() as db:
+        actor = require_admin(db, request)
+        return {
+            "actor": actor,
+            "complaints": db.execute("""select c.*,m.title from complaints c join vw_market m on m.id=c.lot order by c.id desc""").fetchall(),
+            "users": db.execute("""select id,name,is_admin,blocked,email is null as demo,
+                case when email is not null then left(email,1)||'***@'||split_part(email,'@',2) end as contact
+                from users order by id desc""").fetchall(),
+            "pending": db.execute("""select s.id,s.title,s.price,s.step,s.minutes,s.details,s.submitted_at,
+                c.name as category,u.name as seller,u.blocked from submissions s
+                join categories c on c.id=s.category_id join users u on u.id=s.seller_id
+                where s.status='pending' order by s.submitted_at""").fetchall(),
+            "categories": db.execute("""select c.id,v.* from categories c
+                join vw_category_statistics v using(name) order by c.id""").fetchall(),
+            "active": db.execute("select count(*) as n from vw_active_auctions").fetchone()["n"],
+            "sales": db.execute("""select * from vw_auction_winners
+                order by created_at desc""").fetchall(),
+            "logs": db.execute("""select l.*,u.name from audit_logs l
+                join users u on u.id=l.actor_id order by l.id desc limit 100""").fetchall()
+        }
+
+
+class AdminAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target: int = Field(default=0,ge=0,lt=2147483647)
+    detail: str = Field(default="",max_length=300)
+
+
+@app.post("/api/admin/{operation}")
+def manage(operation: str, data: AdminAction, request: Request):
+    with connect() as db:
+        require_admin(db, request)
+        try:
+            db.execute("call sp_admin_action(%s,%s,%s,%s)",
+                       (token_hash(request.cookies["session"]),operation,data.target,data.detail.strip()))
+        except psycopg.errors.UniqueViolation as exc:
+            raise HTTPException(409,"Bu kategori zaten var.") from exc
+    return {"ok": True}
+
+
+market.register(app,connect,current,require_admin,digest,token_hash)
 app.mount("/", StaticFiles(directory=root / "frontend/dist", html=True))
+
+
