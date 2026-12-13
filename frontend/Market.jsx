@@ -133,10 +133,11 @@ export function Side({view,setView,rows,me,api,refresh,notify,now,Lot,open,onlin
           <h2>{item.title}</h2>
           <b>{d.brand} {d.model}</b>
           <p className="pre">{d.description||item.category+" kategorisinde örnek ilan."}</p>
+          {item.opening_price&&<p>Açılış fiyatı · {money(item.opening_price)}</p>}
           <p>Başlangıç · {date(item.start)}<br/>Bitiş · {date(item.deadline)}</p>
           <div className="box"><div className="row">{item.avatar&&<img className="avatar" src={image(item.avatar)}/>}<b>Satıcı · {item.seller}</b><Star size={16}/>{reviews.length?(reviews.reduce((a,b)=>a+b.stars,0)/reviews.length).toFixed(1):"Yeni"}</div>
             {reviews.map((r,i)=><p key={i}>{r.stars}/5 · {r.body}</p>)}
-            {!mine&&me&&item.seller_id>3&&<Message lot={view} recipient={item.seller_id} perform={perform}/>}
+            {!mine&&me&&item.can_message&&<Message lot={view} recipient={item.seller_id} perform={perform}/>}
             {!me&&<button onClick={login}>Giriş yap</button>}
           </div>
           <h3>Canlı fiyat grafiği</h3><Chart values={[...(item.history||[])].reverse().map(h=>h.amount)}/>
@@ -197,4 +198,3 @@ export function Side({view,setView,rows,me,api,refresh,notify,now,Lot,open,onlin
     </div>
   </div>
 }
-

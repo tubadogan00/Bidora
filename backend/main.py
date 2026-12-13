@@ -1,5 +1,5 @@
-from . import market
 import asyncio
+import logging
 import hashlib
 import hmac
 import os
@@ -14,6 +14,8 @@ from fastapi.responses import JSONResponse
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field, ConfigDict
 
+from . import market
+
 root = Path(__file__).resolve().parents[1]
 
 
@@ -23,10 +25,15 @@ def connect():
 
 def close_due():
     with connect() as db:
+        db.autocommit = True
         market.reminders(db)
-        for row in db.execute("""select id from auctions where closed_at is null
-               and ends_at<=now() order by ends_at,id limit 100""").fetchall():
-            db.execute("call sp_close_auction(%s)", (row["id"],))
+        due=db.execute("""select id from auctions where closed_at is null
+               and ends_at<=now() order by ends_at,id limit 100""").fetchall()
+        for row in due:
+            try:
+                db.execute("call sp_close_auction(%s)", (row["id"],))
+            except psycopg.Error:
+                logging.exception("İlan kapanamadı %s",row["id"])
 
 
 async def worker():
@@ -34,13 +41,15 @@ async def worker():
         try:
             await asyncio.to_thread(close_due)
         except psycopg.Error:
-            import logging
             logging.exception("Kapanış işlemi başarısız")
         await asyncio.sleep(2)
 
 
 @asynccontextmanager
 async def lifespan(app):
+    app.state.catalog_lock = asyncio.Lock()
+    app.state.snapshot = None
+    app.state.expires = 0
     task = asyncio.create_task(worker())
     try:
         yield
@@ -160,8 +169,11 @@ class Listing(BaseModel):
 def create(data: Listing,request: Request):
     with connect() as db:
         uid=current(db,request)["id"]
-        db.execute("insert into submissions(seller_id,title,category_id,price,step,minutes,details) values(%s,%s,%s,%s,%s,%s,%s)",(uid,
-            data.title,data.category,data.price,data.step,data.minutes,market.listing_details(db,uid,data)))
+        details, keys = market.listing_details(db,uid,data)
+        submission = db.execute("insert into submissions(seller_id,title,category_id,price,step,minutes,details) values(%s,%s,%s,%s,%s,%s,%s) returning id",(uid,
+            data.title,data.category,data.price,data.step,data.minutes,details)).fetchone()
+        for position, key in enumerate(keys,1):
+            db.execute("insert into submission_photos values(%s,%s,%s)",(submission["id"],position,key))
 
 
 class Bid(BaseModel):
@@ -189,7 +201,17 @@ def reports():
 @app.get("/api/auctions")
 def catalog():
     with connect() as db:
-        return db.execute("select * from vw_market order by closed,ends_at,id").fetchall()
+        return db.execute("select * from vw_listings order by closed,ends_at,id").fetchall()
+
+
+async def shared_catalog():
+    state = app.state
+    async with state.catalog_lock:
+        loop = asyncio.get_running_loop()
+        if loop.time() >= state.expires:
+            state.snapshot = await asyncio.to_thread(catalog)
+            state.expires = loop.time() + 0.6
+        return state.snapshot
 
 
 @app.websocket("/live")
@@ -198,7 +220,7 @@ async def live(ws: WebSocket):
     previous = None
     try:
         while True:
-            rows = await asyncio.to_thread(catalog)
+            rows = await shared_catalog()
             if rows != previous:
                 from fastapi.encoders import jsonable_encoder
                 await ws.send_json(jsonable_encoder(rows))
@@ -235,8 +257,8 @@ def dashboard(request: Request, response: Response):
             "users": db.execute("""select id,name,is_admin,blocked,email is null as demo,
                 case when email is not null then left(email,1)||'***@'||split_part(email,'@',2) end as contact
                 from users order by id desc""").fetchall(),
-            "pending": db.execute("""select s.id,s.title,s.price,s.step,s.minutes,s.details,s.submitted_at,
-                c.name as category,u.name as seller,u.blocked from submissions s
+            "pending": db.execute("""select s.id,s.title,s.price,s.step,s.minutes,d.details,s.submitted_at,
+                c.name as category,u.name as seller,u.blocked from submissions s join vw_submission_details d on d.id=s.id
                 join categories c on c.id=s.category_id join users u on u.id=s.seller_id
                 where s.status='pending' order by s.submitted_at""").fetchall(),
             "categories": db.execute("""select c.id,v.* from categories c
@@ -269,5 +291,3 @@ def manage(operation: str, data: AdminAction, request: Request):
 
 market.register(app,connect,current,require_admin,digest,token_hash)
 app.mount("/", StaticFiles(directory=root / "frontend/dist", html=True))
-
-

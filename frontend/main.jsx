@@ -84,8 +84,11 @@ function App(){
   const [category,filter]=useState("")
   const [page,jump]=useState(1)
   const latestNotice=React.useRef(null)
+  const sequence=React.useRef(0)
   async function refresh(){
+    const request=++sequence.current
     const [account,stats]=await Promise.all([api("me").catch(e=>{if(e.message==="Önce giriş yapın.")return null;throw e}),api("reports")])
+    if(request!==sequence.current)return
     const notice=account?.notices[0]
     if(notice&&!notice.seen&&latestNotice.current?.owner===account.id&&notice.id>latestNotice.current.id)notify(notice.body)
     latestNotice.current=account?{owner:account.id,id:notice?.id||0}:null
@@ -121,19 +124,20 @@ function App(){
     return ()=>{clearInterval(clock);clearTimeout(retry);socket.onclose=null;socket.close()}
   },[])
   useEffect(()=>{
-    const update=()=>refresh().catch(e=>notify(e.message))
-    const id=setInterval(update,2500)
+    const update=()=>{if(!document.hidden)refresh().catch(e=>notify(e.message))}
+    const id=setInterval(update,me?2500:30000)
     window.addEventListener("focus",update)
     return ()=>{clearInterval(id);window.removeEventListener("focus",update)}
-  },[])
+  },[me?.id])
   const active=rows.filter(r=>r.start<=now&&r.deadline>now)
   const interests=rows.filter(r=>me?.favorites.includes(r.product_id)).map(r=>r.category)
   const featured=[...active].sort((a,b)=>b.total-a.total||b.price-a.price).slice(0,3)
   const latest=[...active].sort((a,b)=>b.id-a.id).slice(0,6)
+  const liveIds=new Set(active.map(r=>r.id))
   const visible=rows.filter(r=>({
-    "Aktif":active.includes(r),"Yakında":r.start>now,"Son 24 saat":active.includes(r)&&r.deadline-now<=86400000,
-    "Popüler":active.includes(r)&&r.total>0,"Yeni":latest.includes(r),"Öne çıkanlar":featured.includes(r),
-    "Sana özel":active.includes(r)&&interests.includes(r.category)&&!me?.favorites.includes(r.product_id),"Bitenler":r.deadline<=now,"Favoriler":me?.favorites.includes(r.product_id),
+    "Aktif":liveIds.has(r.id),"Yakında":r.start>now,"Son 24 saat":liveIds.has(r.id)&&r.deadline-now<=86400000,
+    "Popüler":liveIds.has(r.id)&&r.total>0,"Yeni":latest.includes(r),"Öne çıkanlar":featured.includes(r),
+    "Sana özel":liveIds.has(r.id)&&interests.includes(r.category)&&!me?.favorites.includes(r.product_id),"Bitenler":r.deadline<=now,"Favoriler":me?.favorites.includes(r.product_id),
     "İlanlarım":me?.own.includes(r.id),"Kazandıklarım":me?.won.includes(r.id)
   })[tab]&&(!filters.min||r.price>=+filters.min)&&(!filters.max||r.price<=+filters.max)&&(!filters.condition||r.details.condition===filters.condition)&&(!filters.hours||r.deadline-now<=filters.hours*3600000)&&(!category||category===r.category)&&(r.title+" "+r.category).toLocaleLowerCase("tr").includes(query.trim().toLocaleLowerCase("tr")))
   const listing=dialog==="İlan oluştur"
@@ -221,7 +225,7 @@ function App(){
     {pages>1&&<div className="row"><button disabled={current===1} onClick={()=>jump(current-1)}>Önceki</button>{current} / {pages}<button disabled={current===pages} onClick={()=>jump(current+1)}>Sonraki</button></div>}</>}
     </div>
     {dialog==="Nasıl çalışır?"?<div className="overlay"><section className="modal" role="dialog"><div className="line"><b>Nasıl çalışır?</b><button className="plain" aria-label="Kapat" onClick={()=>open("")}><X/></button></div>
-      <p>1. Kayıt ol veya hesabına giriş yap.</p><p>2. Bir ilan seç ve minimum teklif tutarını kontrol et. Tutarı girip Teklif ver düğmesine bas.</p><p>3. Süre dolduğunda en yüksek geçerli teklif kazanır. Sonucu Kazandıklarım sekmesinde görebilirsin.</p>
+      <p>1. Kayıt ol veya hesabına giriş yap.</p><p>2. Bir ilan seç ve minimum teklif tutarını kontrol et. Tutarı girip Teklif ver düğmesine bas.</p><p>3. Süre dolduğunda rezerv karşılanmışsa en yüksek geçerli teklif kazanır. Sonucu Kazandıklarım sekmesinde görebilirsin.</p>
       <button onClick={()=>open("")}>Anladım</button></section></div>:dialog&&<div className="overlay"><form key={dialog} className="modal" onSubmit={submit}>
       <div className="row"><b>{dialog}</b><button type="button" className="plain" aria-label="Kapat" onClick={()=>open("")}><X/></button></div>
       {listing?<>
@@ -243,9 +247,3 @@ function App(){
   </main>
 }
 createRoot(document.getElementById("root")).render(location.pathname==="/admin"?<Admin api={api}/>:<App/>)
-
-
-
-
-
-

@@ -48,15 +48,16 @@ def listing_details(db,uid,data):
     if d.reserve and d.reserve<data.price:
         raise HTTPException(422,"Rezerv başlangıç fiyatından düşük olamaz.")
     result=d.model_dump(mode="json",exclude_none=True)
-    result["photos"]=[photo(db,uid,v) for v in d.photos]
-    return Jsonb(result)
+    result.pop("photos", None)
+    return Jsonb(result), [photo(db,uid,v) for v in d.photos]
 
 
 def reminders(db):
     db.execute("""insert into notifications(user_id,body,reminder)
-        select f.user_id,m.title||' • Son 5 dakika!',m.id
-        from favorites f join vw_market m on m.product_id=f.product_id
-        where m.start<=extract(epoch from now())*1000 and not m.closed
+        select f.user_id,p.title||' • Son 5 dakika!',m.id
+        from auctions m join favorites f on m.product_id=f.product_id
+        join products p on p.id=m.product_id
+        where m.starts_at<=now() and m.closed_at is null
         and m.ends_at>now() and m.ends_at<=now()+interval '5 minutes'
         on conflict do nothing""")
 
@@ -121,8 +122,7 @@ def register(app,connect,current,require_admin,digest,token_hash):
             if action=="deposit":
                 if not 1<=n<=1000000:
                     raise HTTPException(422,"1 ile 1.000.000 TL arasında bir tutar seçin.")
-                db.execute("update wallets set balance=balance+%s where user_id=%s",(n,uid))
-                db.execute("insert into movements(user_id,amount,label) values(%s,%s,'Sanal yükleme')",(uid,n))
+                db.execute("call sp_top_up(%s,%s)", (uid,n))
             elif action=="profile":
                 key=photo(db,uid,data.avatar) if data.avatar else None
                 db.execute("update users set name=%s,phone=%s,avatar=coalesce(%s,avatar) where id=%s",

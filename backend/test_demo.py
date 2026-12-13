@@ -82,8 +82,28 @@ with psycopg.connect(owner,autocommit=True) as admin:
             verify(client,tokens,url,post)
             assert client.post("/api/logout").status_code==200
             print("PASS: roles, auth, listings, concurrency, sockets, masking, orders, commission, favorites")
+        from backend.migrate import base
+        with psycopg.connect(url,autocommit=True) as db:
+            results = db.execute((base/"database/evidence.sql").read_text("utf-8-sig"))
+            counts = []
+            while True:
+                if results.description and results.description[-1].name=="passed":
+                    counts=results.fetchall()
+                if not results.nextset():
+                    break
+            assert len(counts)>=14 and all(row[-1] for row in counts),counts
+            print("PASS: rubric", [row[1] for row in counts[:7]])
+            assert db.execute("select count(*) from submission_photos").fetchone()[0]==2
+            assert db.execute("select opening_price from auctions where id=1").fetchone()[0]==5000
+            assert db.execute("select count(*) from orders where shipping='Teslim edildi'").fetchone()[0]==1
+            for query in ["update auctions set opening_price=1 where id=1",
+                          "update orders set shipping='invalid'",
+                          "insert into orders(winning_bid_id) select winning_bid_id from orders limit 1"]:
+                try:
+                    db.execute(query)
+                except (psycopg.IntegrityError,psycopg.errors.RaiseException):
+                    continue
+                raise AssertionError(query)
+            print("PASS: price, order, shipping and gallery constraints")
     finally:
         admin.execute(f"drop database {name}")
-
-
-
