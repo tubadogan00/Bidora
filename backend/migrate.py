@@ -26,6 +26,8 @@ def migrate(url):
             db.execute((base / "database/market.sql").read_text("utf-8-sig"))
         if not db.execute("select to_regclass('public.vw_listings')").fetchone()[0]:
             db.execute((base / "database/final.sql").read_text("utf-8-sig"))
+        if not db.execute("select to_regprocedure('public.fn_review_delivered()')").fetchone()[0]:
+            db.execute((base / "database/review.sql").read_text("utf-8-sig"))
     return make_conninfo(url,user="bidora_app",password=password)
 
 

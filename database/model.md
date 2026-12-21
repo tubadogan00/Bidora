@@ -66,6 +66,8 @@ Yönetici bidora kurulumu yapar. FastAPI bidora_app hesabıyla çalışır. Uygu
 
 Yeni ilanlar submissions tablosuna yazılır. sp_admin_action oturum ve yönetici yetkisini kontrol eder, başvuru satırını kilitler ve onay sırasında sp_create_auction çağırır. Ret durumunda başvuru gerekçesiyle birlikte saklanır. Uygulama rolünün doğrudan ilan yayınlama yetkisi yoktur. Üç tetikleyici kategori, başvuru ve engelleme işlemlerini audit_logs tablosuna aynı işlem içinde kaydeder. Panel son 100 kaydı gösterir.
 
+review_delivered tetikleyicisi (database/review.sql) değerlendirmeyi yalnızca kargo durumu 'Teslim edildi' olan siparişe izin verir. Kural uygulamadan bağımsız olarak veritabanında da uygulanır.
+
 ## Sanal cüzdan ve satış
 
 sp_offer önce ihaleyi, ardından katılımcıların cüzdanlarını kullanıcı sırasıyla kilitler. leaders her açık ihalede bir alıcı, bloke ve gizli limit tutar. Kullanılabilir tutar wallets.balance ile blokelerin farkıdır. sp_close_auction ödemeyi ve siparişi aynı işlemde sonuçlandırır. movements tablosu gerçekleşen bakiye değişikliklerini saklar. Ödeme tutarı, satıcı net geliri ve komisyon birlikte kontrol edilir.
