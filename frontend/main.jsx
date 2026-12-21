@@ -83,6 +83,7 @@ function App(){
   const [message,notify]=useState("")
   const [category,filter]=useState("")
   const [page,jump]=useState(1)
+  const turn=n=>{jump(n);document.getElementById("lots")?.scrollIntoView({behavior:"smooth",block:"start"})}
   const latestNotice=React.useRef(null)
   const sequence=React.useRef(0)
   async function refresh(){
@@ -222,7 +223,7 @@ function App(){
     {tab==="İlanlarım"&&<p>{me?.stats?.sales||0} satış · %5 komisyon sonrası net gelir {money(me?.stats?.net||0)}</p>}
     <div className="grid">{visible.slice((current-1)*9,current*9).map(item=><Lot inspect={setView} key={item.id+"-"+me?.id} {...{item,me,online,now,run,open}}/>)}</div>
     {online&&!visible.length&&!(tab==="İlanlarım"&&me?.submissions?.length)&&<p>Bu seçimde ilan yok. Yeni bir açık artırma başlatabilir veya diğer sekmeleri inceleyebilirsiniz.</p>}
-    {pages>1&&<div className="row"><button disabled={current===1} onClick={()=>jump(current-1)}>Önceki</button>{current} / {pages}<button disabled={current===pages} onClick={()=>jump(current+1)}>Sonraki</button></div>}</>}
+    {pages>1&&<div className="row"><button disabled={current===1} onClick={()=>turn(current-1)}>Önceki</button>{current} / {pages}<button disabled={current===pages} onClick={()=>turn(current+1)}>Sonraki</button></div>}</>}
     </div>
     {dialog==="Nasıl çalışır?"?<div className="overlay"><section className="modal" role="dialog"><div className="line"><b>Nasıl çalışır?</b><button className="plain" aria-label="Kapat" onClick={()=>open("")}><X/></button></div>
       <p>1. Kayıt ol veya hesabına giriş yap.</p><p>2. Bir ilan seç ve minimum teklif tutarını kontrol et. Tutarı girip Teklif ver düğmesine bas.</p><p>3. Süre dolduğunda rezerv karşılanmışsa en yüksek geçerli teklif kazanır. Sonucu Kazandıklarım sekmesinde görebilirsin.</p>
