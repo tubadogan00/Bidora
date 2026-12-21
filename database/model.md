@@ -70,7 +70,7 @@ review_delivered tetikleyicisi (database/review.sql) değerlendirmeyi yalnızca 
 
 ## Sanal cüzdan ve satış
 
-sp_offer önce ihaleyi, ardından katılımcıların cüzdanlarını kullanıcı sırasıyla kilitler. leaders her açık ihalede bir alıcı, bloke ve gizli limit tutar. Kullanılabilir tutar wallets.balance ile blokelerin farkıdır. sp_close_auction ödemeyi ve siparişi aynı işlemde sonuçlandırır. movements tablosu gerçekleşen bakiye değişikliklerini saklar. Ödeme tutarı, satıcı net geliri ve komisyon birlikte kontrol edilir.
+Uygulama teklifleri sp_bid (database/bid.sql) ile verir. sp_bid ham oturum belirtecinin özetini veritabanında hesaplar, teklif vereni oturumdan bulur ve sp_offer'ı çağırır. Uygulama rolü sp_offer ve sp_place_bid'i doğrudan çalıştıramaz, bu yüzden başka kullanıcı adına teklif veremez. sp_offer önce ihaleyi, ardından katılımcıların cüzdanlarını kullanıcı sırasıyla kilitler. leaders her açık ihalede bir alıcı, bloke ve gizli limit tutar. Kullanılabilir tutar wallets.balance ile blokelerin farkıdır. sp_close_auction ödemeyi ve siparişi aynı işlemde sonuçlandırır. movements tablosu gerçekleşen bakiye değişikliklerini saklar. Ödeme tutarı, satıcı net geliri ve komisyon birlikte kontrol edilir.
 
 vw_market planlı ilanları da kapsar, gizli rezerv tutarını dışarı vermez. submissions.details alanı isteğe bağlı ürün özelliklerini tutar. Fotoğraf sırası submission_photos tablosundaki (submission_id, position) anahtarıyla tanımlıdır. Aynı görsel tek ilana iki kez eklenemez. vw_listings arayüz için sıralı fotoğrafları birleştirir ve gizli rezervi çıkarır. Sipariş adresi sonradan profil adresi silinse bile korunması için paylaşım anında kopyalanır.
 

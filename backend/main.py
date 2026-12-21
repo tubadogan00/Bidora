@@ -186,7 +186,8 @@ class Bid(BaseModel):
 @app.post("/api/auctions/{lot}/bids")
 def place(lot: int,bid: Bid,request: Request):
     with connect() as db:
-        db.execute("call sp_offer(%s,%s,%s,%s,%s)",(lot,current(db,request)["id"],bid.amount,bid.cap,bid.instant))
+        current(db,request)
+        db.execute("call sp_bid(%s,%s,%s,%s,%s)",(request.cookies["session"],lot,bid.amount,bid.cap,bid.instant))
     return {"accepted":True}
 
 
