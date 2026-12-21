@@ -41,6 +41,7 @@
 .admin aside{padding:10px 4%;flex-direction:row;align-items:center;flex-wrap:wrap}
 .admin aside .brand{margin-right:auto}
 .admin .menu{display:flex;overflow:auto;order:4;width:100%;margin:0}
+.admin .menu button{flex-shrink:0;width:auto}
 .admin .eyebrow{display:none}
 .admin main{padding:22px 4%}
 .admin aside button,.admin aside a{padding:10px}
