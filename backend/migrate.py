@@ -30,6 +30,8 @@ def migrate(url):
             db.execute((base / "database/review.sql").read_text("utf-8-sig"))
         if not db.execute("select to_regprocedure('public.sp_bid(text,int,int,int,boolean)')").fetchone()[0]:
             db.execute((base / "database/bid.sql").read_text("utf-8-sig"))
+        if not db.execute("select to_regprocedure('public.fn_session_user(text)')").fetchone()[0]:
+            db.execute((base / "database/member.sql").read_text("utf-8-sig"))
     return make_conninfo(url,user="bidora_app",password=password)
 
 

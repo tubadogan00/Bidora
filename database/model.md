@@ -68,6 +68,8 @@ Yeni ilanlar submissions tablosuna yazılır. sp_admin_action oturum ve yönetic
 
 review_delivered tetikleyicisi (database/review.sql) değerlendirmeyi yalnızca kargo durumu 'Teslim edildi' olan siparişe izin verir. Kural uygulamadan bağımsız olarak veritabanında da uygulanır.
 
+database/member.sql kullanıcı işlemlerini oturum belirtecine bağlar. fn_session_user ham belirtecin özetini veritabanında hesaplayıp oturum sahibini bulur. Profil (sp_profile), parola (sp_password), mesaj (sp_message), çıkış (sp_logout) ve şikâyet kapatma (sp_resolve_complaint, yalnızca yönetici) bu kullanıcı adına yapılır; uygulama rolünün users, messages ve complaints üzerinde doğrudan yazma yetkisi yoktur. Uygulama rolü parola özetlerini, oturum özetlerini ve gizli otomatik limitleri okuyamaz: giriş fn_login ile tek bir e-posta için, kullanıcının kendi limitleri fn_my_limits ile okunur. shipping_step tetikleyicisi kargo durumunun yalnızca Hazırlanıyor → Kargoda → Teslim edildi sırasıyla ilerlemesine izin verir.
+
 ## Sanal cüzdan ve satış
 
 Uygulama teklifleri sp_bid (database/bid.sql) ile verir. sp_bid ham oturum belirtecinin özetini veritabanında hesaplar, teklif vereni oturumdan bulur ve sp_offer'ı çağırır. Uygulama rolü sp_offer ve sp_place_bid'i doğrudan çalıştıramaz, bu yüzden başka kullanıcı adına teklif veremez. sp_offer önce ihaleyi, ardından katılımcıların cüzdanlarını kullanıcı sırasıyla kilitler. leaders her açık ihalede bir alıcı, bloke ve gizli limit tutar. Kullanılabilir tutar wallets.balance ile blokelerin farkıdır. sp_close_auction ödemeyi ve siparişi aynı işlemde sonuçlandırır. movements tablosu gerçekleşen bakiye değişikliklerini saklar. Ödeme tutarı, satıcı net geliri ve komisyon birlikte kontrol edilir.

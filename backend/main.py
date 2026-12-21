@@ -87,9 +87,8 @@ def token_hash(token):
 
 
 def current(db, request):
-    row = db.execute("""select u.id,u.name,u.is_admin from sessions s join users u on u.id=s.user_id
-        where token_hash=%s and expires_at>now() and not u.blocked""",
-        (token_hash(request.cookies.get("session","")),)).fetchone()
+    row = db.execute("select id,name,is_admin from users where id=fn_session_user(%s)",
+        (request.cookies.get("session",""),)).fetchone()
     if not row:
         raise HTTPException(401,"Önce giriş yapın.")
     return row
@@ -105,7 +104,7 @@ def account(action: str, data: Credentials, response: Response):
                 values(%s,%s,%s) returning id""",
                 (data.name.strip(),email,salt+":"+digest(data.password,salt))).fetchone()["id"]
         elif action == "login":
-            row = db.execute("select id,password_hash,blocked from users where email=%s",(email,)).fetchone()
+            row = db.execute("select * from fn_login(%s)",(email,)).fetchone()
             salt, expected = row["password_hash"].split(":") if row else ("missing","")
             if not hmac.compare_digest(digest(data.password,salt),expected):
                 raise HTTPException(401,"E-posta veya parola hatalı.")
@@ -124,7 +123,7 @@ def account(action: str, data: Credentials, response: Response):
 @app.post("/api/logout")
 def logout(request: Request,response: Response):
     with connect() as db:
-        db.execute("delete from sessions where token_hash=%s",(token_hash(request.cookies.get("session","")),))
+        db.execute("call sp_logout(%s)",(request.cookies.get("session",""),))
     response.delete_cookie("session")
 
 
@@ -144,7 +143,7 @@ def me(request: Request):
         user["won"] = [r["auction_id"] for r in db.execute("""select auction_id from orders o
             join bids b on b.id=o.winning_bid_id where bidder_id=%s""",uid)]
         user["stats"] = db.execute("select sales,net from vw_seller_statistics where seller_id=%s",uid).fetchone()
-        market.personal(db,user)
+        market.personal(db,user,request.cookies["session"])
         return user
 
 

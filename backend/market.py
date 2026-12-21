@@ -62,17 +62,17 @@ def reminders(db):
         on conflict do nothing""")
 
 
-def personal(db,user):
+def personal(db,user,token):
     uid=user["id"]
     def rows(q):
-        return db.execute(q,{"u":uid}).fetchall()
+        return db.execute(q,{"u":uid,"t":token}).fetchall()
     user.update(rows("""select u.email,u.phone,u.avatar,w.balance,
         coalesce((select sum(held) from leaders where buyer=u.id),0) as held
         from users u join wallets w on w.user_id=u.id where u.id=%(u)s""")[0])
     user["addresses"]=rows("select * from addresses where owner_id=%(u)s order by id desc")
     user["ledger"]=rows("select * from movements where user_id=%(u)s order by id desc limit 100")
     user["notices"]=rows("select * from notifications where user_id=%(u)s order by id desc limit 100")
-    user["limits"]=rows("select * from leaders where buyer=%(u)s")
+    user["limits"]=rows("select * from fn_my_limits(%(t)s)")
     user["bids"]=rows("""select auction_id,max(amount) amount from bids
         where bidder_id=%(u)s group by auction_id order by auction_id desc""")
     user["messages"]=rows("""select m.*,u.name as sender_name,r.name as recipient_name
@@ -116,6 +116,7 @@ def register(app,connect,current,require_admin,digest,token_hash):
     def change(action:str,data:Action,request:Request):
         with connect() as db:
             uid=current(db,request)["id"]
+            token=request.cookies["session"]
             target,n,body=data.target,data.number,data.body.strip()
             if action in ("address","message","complaint","review","ship","profile") and not body:
                 raise HTTPException(422,"Boş bırakılamaz.")
@@ -125,17 +126,15 @@ def register(app,connect,current,require_admin,digest,token_hash):
                 db.execute("call sp_top_up(%s,%s)", (uid,n))
             elif action=="profile":
                 key=photo(db,uid,data.avatar) if data.avatar else None
-                db.execute("update users set name=%s,phone=%s,avatar=coalesce(%s,avatar) where id=%s",
-                           (body,data.phone,key,uid))
+                db.execute("call sp_profile(%s,%s,%s,%s)",(token,body,data.phone,key))
             elif action=="password":
-                old=db.execute("select password_hash from users where id=%s",(uid,)).fetchone()["password_hash"]
+                old=db.execute("select l.password_hash from users u, fn_login(u.email) l where u.id=%s",
+                               (uid,)).fetchone()["password_hash"]
                 salt,expected=old.split(":")
                 if not hmac.compare_digest(digest(data.body,salt),expected) or len(data.password)<8:
                     raise HTTPException(422,"Mevcut parolayı ve yeni parolanın uzunluğunu kontrol edin.")
                 salt=secrets.token_hex(16)
-                db.execute("update users set password_hash=%s where id=%s",(salt+":"+digest(data.password,salt),uid))
-                db.execute("delete from sessions where user_id=%s and token_hash<>%s",
-                           (uid,token_hash(request.cookies["session"])))
+                db.execute("call sp_password(%s,%s)",(token,salt+":"+digest(data.password,salt)))
             elif action=="address":
                 db.execute("insert into addresses(owner_id,body) values(%s,%s)",(uid,body))
             elif action=="remove":
@@ -146,16 +145,9 @@ def register(app,connect,current,require_admin,digest,token_hash):
                 db.execute("insert into complaints(lot,author,body) values(%s,%s,%s)",(target,uid,body))
             elif action=="resolve":
                 require_admin(db,request)
-                db.execute("update complaints set resolved=true where id=%s",(target,))
+                db.execute("call sp_resolve_complaint(%s,%s)",(token,target))
             elif action=="message":
-                lot=db.execute("select seller_id,title from vw_market where id=%s",(target,)).fetchone()
-                if not lot or (n!=lot["seller_id"] and (uid!=lot["seller_id"] or not db.execute(
-                    "select 1 from messages where lot=%s and sender=%s and recipient=%s",(target,n,uid)).fetchone())):
-                    raise HTTPException(403,"Bu görüşmeye erişemezsiniz.")
-                if not db.execute("select 1 from users where id=%s and not blocked and email is not null",(n,)).fetchone():
-                    raise HTTPException(409,"Bu hesap mesaj alamıyor.")
-                db.execute("insert into messages(lot,sender,recipient,body) values(%s,%s,%s,%s)",(target,uid,n,body))
-                db.execute("insert into notifications(user_id,body) values(%s,%s)",(n,lot["title"]+" • Yeni mesaj"))
+                db.execute("call sp_message(%s,%s,%s,%s)",(token,target,n,body))
             elif action in ("ship","deliver","review","destination"):
                 order=db.execute("""select o.*,p.seller_id,b.bidder_id,p.title from orders o
                     join bids b on b.id=o.winning_bid_id join auctions a on a.id=b.auction_id
